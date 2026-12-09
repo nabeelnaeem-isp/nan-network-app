@@ -1,8 +1,12 @@
 package com.nannetwork.portal;
 
 import android.annotation.SuppressLint;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
@@ -39,6 +43,32 @@ public class MainActivity extends AppCompatActivity {
                 fileUploadCallback = null;
             });
 
+    private boolean isNetworkAvailable() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            Network nw = cm.getActiveNetwork();
+            if (nw == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(nw);
+            return caps != null && (
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void applyOptimalCacheMode() {
+        if (webView == null) return;
+        WebSettings settings = webView.getSettings();
+        if (isNetworkAvailable()) {
+            settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        } else {
+            settings.setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,11 +89,11 @@ public class MainActivity extends AppCompatActivity {
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(true);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
+        applyOptimalCacheMode();
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -84,6 +114,12 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) {
+                    // Try cached copy first if offline before showing error screen
+                    if (!isNetworkAvailable() && view.getSettings().getCacheMode() != WebSettings.LOAD_CACHE_ONLY) {
+                        view.getSettings().setCacheMode(WebSettings.LOAD_CACHE_ONLY);
+                        view.reload();
+                        return;
+                    }
                     hasPageError = true;
                     loadingOverlay.setVisibility(View.GONE);
                     errorOverlay.setVisibility(View.VISIBLE);
@@ -97,7 +133,6 @@ public class MainActivity extends AppCompatActivity {
                 String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
                 String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
 
-                // Open WhatsApp, phone dialer, email, or external domains outside the WebView
                 if (scheme.equals("tel") || scheme.equals("mailto") || scheme.equals("whatsapp")
                         || host.contains("wa.me") || host.contains("whatsapp.com")) {
                     try {
@@ -141,6 +176,7 @@ public class MainActivity extends AppCompatActivity {
         retryButton.setOnClickListener(v -> {
             errorOverlay.setVisibility(View.GONE);
             loadingOverlay.setVisibility(View.VISIBLE);
+            applyOptimalCacheMode();
             webView.loadUrl(BuildConfig.PORTAL_URL);
         });
 
