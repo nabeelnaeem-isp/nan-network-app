@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="bg_dark">#090E13</color>
-    <color name="cyan_accent">#24DCFF</color>
-    <color name="text_primary">#F0F6FC</color>
-    <color name="text_muted">#8B949E</color>
-</resources>
